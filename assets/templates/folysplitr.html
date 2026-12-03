@@ -169,6 +169,8 @@
 
     .waveform-viewport[data-state="sample"] .waveform-view-sample {
       display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
     }
 
     .waveform-viewport[data-state="sample"] .meter-wrap {
@@ -1005,6 +1007,137 @@
       inset: 0;
       pointer-events: none;
       z-index: 4;
+      overflow: hidden;
+    }
+
+    .splitr-overview-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      width: 100%;
+    }
+
+    .splitr-waveform-wrap {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .splitr-overview {
+      position: relative;
+      box-sizing: border-box;
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 31px;
+      border: 1px solid var(--dron-border);
+      border-radius: 4px;
+      background: rgba(53, 53, 49, 0.15);
+      overflow: hidden;
+      user-select: none;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    .splitr-overview canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .splitr-overview-marker {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: rgba(236, 78, 32, 0.9);
+      pointer-events: none;
+    }
+
+    .splitr-overview-playhead {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: var(--primary);
+      pointer-events: none;
+    }
+
+    .splitr-overview-window {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      box-sizing: border-box;
+      border: 1px solid var(--primary);
+      background: color-mix(in srgb, var(--primary) 18%, transparent);
+      cursor: grab;
+      min-width: 4px;
+    }
+
+    .splitr-overview-window.dragging {
+      cursor: grabbing;
+    }
+
+    .splitr-overview-handle {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 7px;
+      cursor: ew-resize;
+    }
+
+    .splitr-overview-handle::after {
+      content: "";
+      position: absolute;
+      top: 25%;
+      bottom: 25%;
+      left: 2px;
+      width: 3px;
+      border-radius: 2px;
+      background: var(--primary);
+      opacity: 0.85;
+    }
+
+    .splitr-overview-handle.left { left: -1px; }
+    .splitr-overview-handle.right { right: -1px; }
+
+    .splitr-zoom-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+      flex: 0 0 auto;
+      padding-right: 0.15rem;
+    }
+
+    .splitr-zoom-controls button {
+      box-sizing: border-box;
+      width: 31px;
+      height: 31px;
+      min-width: 31px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.78rem;
+      line-height: 1;
+    }
+
+    .splitr-zoom-controls button i {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1em;
+      height: 1em;
+      line-height: 1;
+    }
+
+    .splitr-zoom-readout {
+      font-size: 0.68rem;
+      color: var(--primary);
+      min-width: 2.4rem;
+      padding-left: 0.2rem;
+      text-align: right;
+      white-space: nowrap;
     }
 
     .splitr-overlay-marker {
@@ -1020,6 +1153,10 @@
     #status {
       /* margin-bottom: 1rem; */
       display: none;
+    }
+
+    #status.error {
+      display: block;
     }
 
     #app-version-chip {
@@ -1076,6 +1213,10 @@
                 class="fa-solid fa-rotate-left"></i></button>
             <button id="duplicate-btn" class="icon-btn" type="button" title="Duplicate sample"><i
                 class="fa-solid fa-copy"></i></button>
+            <button id="import-btn" class="icon-btn" type="button" title="Import audio files into recordings"><i
+                class="fa-solid fa-file-import"></i></button>
+            <input type="file" id="import-file-input" multiple hidden
+              accept=".wav,.mp3,.m4a,.aac,.flac,.ogg,.webm,audio/*">
           </div>
           <div class="device-picker" id="device-picker-wrap">
             <i class="fa-solid fa-microphone-lines" title="select input device"></i>
@@ -1100,6 +1241,23 @@
                 <div class="splitr-waveform-wrap folysplitr-sample-wave-wrap">
                   <div id="splitr-waveform"></div>
                   <div id="splitr-overlay" class="splitr-overlay"></div>
+                </div>
+                <div class="splitr-overview-row">
+                  <div id="splitr-overview" class="splitr-overview" title="Drag the window to scroll, drag up/down to zoom in/out, double-click for maximum zoom">
+                    <canvas id="splitr-overview-canvas"></canvas>
+                    <div id="splitr-overview-markers"></div>
+                    <div id="splitr-overview-playhead" class="splitr-overview-playhead"></div>
+                    <div id="splitr-overview-window" class="splitr-overview-window">
+                      <div class="splitr-overview-handle left" data-edge="left"></div>
+                      <div class="splitr-overview-handle right" data-edge="right"></div>
+                    </div>
+                  </div>
+                  <div class="splitr-zoom-controls">
+                    <button type="button" id="splitr-zoom-out-btn" title="Zoom out"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
+                    <button type="button" id="splitr-zoom-in-btn" title="Zoom in"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
+                    <button type="button" id="splitr-zoom-fit-btn" title="Show entire sample"><i class="fa-solid fa-expand"></i></button>
+                    <span class="splitr-zoom-readout" id="splitr-zoom-readout">1x</span>
+                  </div>
                 </div>
                 <div id="folysplitr-sample-busy-overlay" class="folysplitr-busy-overlay hidden" role="status" aria-live="polite" aria-hidden="true" aria-busy="false">
                   <i class="fa-solid fa-spinner fa-spin folysplitr-busy-icon" aria-hidden="true"></i>
@@ -1277,6 +1435,8 @@
     var recordingsEmptyEl = document.getElementById("folysplitr-recordings-empty");
     var undoBtn = document.getElementById("undo-btn");
     var duplicateBtn = document.getElementById("duplicate-btn");
+    var importBtn = document.getElementById("import-btn");
+    var importFileInput = document.getElementById("import-file-input");
     var folysplitrEmptyTrashBtn = document.getElementById("folysplitr-empty-trash-btn");
     var folysplitrUnarchiveBtn = document.getElementById("folysplitr-unarchive-btn");
     var folysplitrTrashCountEl = document.getElementById("folysplitr-trash-count");
@@ -1819,15 +1979,20 @@
       splitrOverlayEl.innerHTML = "";
       if (!splitrDurationSeconds || splitrDurationSeconds <= 0) return;
 
+      var view = getSplitrView();
+      var viewSpan = Math.max(1e-6, view.end - view.start);
+
       function addMarker(time) {
         if (time <= 0 || time >= splitrDurationSeconds) return;
+        if (time < view.start || time > view.end) return;
         var el = document.createElement("div");
         el.className = "splitr-overlay-marker";
-        el.style.left = ((time / splitrDurationSeconds) * 100).toFixed(4) + "%";
+        el.style.left = (((time - view.start) / viewSpan) * 100).toFixed(4) + "%";
         splitrOverlayEl.appendChild(el);
       }
 
       sanitizeMarkers(splitrMarkers, splitrDurationSeconds).forEach(addMarker);
+      renderOverviewMarkers();
     }
 
     function splitRecordingSortParts(filename) {
@@ -2540,6 +2705,7 @@
 
     function setRecordingUi(isRecording) {
       playBtn.disabled = !!isRecording;
+      if (importBtn) importBtn.disabled = !!isRecording;
       if (devicePickerWrap) devicePickerWrap.classList.toggle("folysplitr-disabled", !!isRecording);
       if (deviceSelect) deviceSelect.disabled = !!isRecording || !deviceSelect.options.length;
       recordBtn.classList.toggle("recording", isRecording);
@@ -2767,6 +2933,448 @@
       }
     }
 
+    // ---- Zoom / overview (DAW-style navigator) ------------------------------
+    // The main waveform is a WaveSurfer instance that scrolls horizontally when
+    // zoomed. The overview strip below always shows the entire sample; its
+    // rectangle is the slice currently visible in the main waveform.
+    var SPLITR_MAX_WRAPPER_PX = 64000;   // cap on zoomed waveform width (canvas memory)
+    var SPLITR_MIN_VIEW_SECONDS = 0.005;
+    var splitrOverviewReady = false;
+    var splitrOverviewPeaks = null;
+    var splitrViewPending = null;
+    var splitrViewRaf = 0;
+    var splitrOverviewEl = document.getElementById("splitr-overview");
+    var splitrOverviewCanvas = document.getElementById("splitr-overview-canvas");
+    var splitrOverviewWindowEl = document.getElementById("splitr-overview-window");
+    var splitrOverviewMarkersEl = document.getElementById("splitr-overview-markers");
+    var splitrOverviewPlayheadEl = document.getElementById("splitr-overview-playhead");
+    var splitrZoomReadoutEl = document.getElementById("splitr-zoom-readout");
+
+    function getSplitrScrollEl() {
+      if (!splitrWaveSurfer) return null;
+      try {
+        var wrapper = splitrWaveSurfer.getWrapper();
+        return wrapper ? wrapper.parentElement : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function getSplitrView() {
+      var dur = splitrDurationSeconds || 0;
+      var sc = getSplitrScrollEl();
+      if (!sc || !dur || sc.scrollWidth <= 0) return { start: 0, end: dur };
+      var total = sc.scrollWidth;
+      return {
+        start: Math.max(0, (sc.scrollLeft / total) * dur),
+        end: Math.min(dur, ((sc.scrollLeft + sc.clientWidth) / total) * dur)
+      };
+    }
+
+    function getSplitrMinSpan() {
+      var dur = splitrDurationSeconds || 0;
+      var sc = getSplitrScrollEl();
+      var width = sc ? sc.clientWidth : 0;
+      var capped = width > 0 ? (width * dur) / SPLITR_MAX_WRAPPER_PX : 0;
+      return Math.min(dur, Math.max(SPLITR_MIN_VIEW_SECONDS, capped));
+    }
+
+    function clampSplitrView(start, end) {
+      var dur = splitrDurationSeconds || 0;
+      var span = Math.min(dur, Math.max(getSplitrMinSpan(), end - start));
+      var s = Math.max(0, Math.min(dur - span, start));
+      return { start: s, end: s + span };
+    }
+
+    // Applies a (clamped) view range: re-zooms only when the span changed,
+    // otherwise just scrolls so panning never triggers a re-render.
+    function applySplitrView(start, end) {
+      var dur = splitrDurationSeconds || 0;
+      var sc = getSplitrScrollEl();
+      if (!splitrOverviewReady || !sc || !dur) return;
+      var width = sc.clientWidth;
+      if (width <= 0) return;
+      var target = clampSplitrView(start, end);
+      var span = target.end - target.start;
+      var cur = getSplitrView();
+      var curSpan = Math.max(1e-6, cur.end - cur.start);
+      var fit = span >= dur * 0.999;
+      if (Math.abs(span - curSpan) / curSpan > 0.004 || (fit && curSpan < dur * 0.999)) {
+        try {
+          splitrWaveSurfer.zoom(fit ? 0 : width / span);
+        } catch (e) { }
+        sc = getSplitrScrollEl();
+      }
+      if (sc) sc.scrollLeft = fit ? 0 : (target.start / dur) * sc.scrollWidth;
+      onSplitrViewChanged();
+    }
+
+    // rAF-coalesced so a burst of wheel/drag events costs one render per frame.
+    function queueSplitrView(start, end) {
+      splitrViewPending = clampSplitrView(start, end);
+      if (splitrViewRaf) return;
+      splitrViewRaf = requestAnimationFrame(function () {
+        splitrViewRaf = 0;
+        var pending = splitrViewPending;
+        splitrViewPending = null;
+        if (pending) applySplitrView(pending.start, pending.end);
+      });
+    }
+
+    function currentOrPendingSplitrView() {
+      return splitrViewPending || getSplitrView();
+    }
+
+    function zoomSplitrBy(factor, anchorFrac) {
+      var v = currentOrPendingSplitrView();
+      var span = v.end - v.start;
+      var frac = anchorFrac == null ? 0.5 : Math.max(0, Math.min(1, anchorFrac));
+      var anchor = v.start + frac * span;
+      var newSpan = span * factor;
+      var newStart = anchor - frac * newSpan;
+      queueSplitrView(newStart, newStart + newSpan);
+    }
+
+    function onSplitrViewChanged() {
+      updateOverviewWindow();
+      renderSplitOverlay();
+    }
+
+    function updateOverviewWindow() {
+      var dur = splitrDurationSeconds || 0;
+      if (!splitrOverviewWindowEl) return;
+      if (!splitrOverviewReady || !dur) {
+        splitrOverviewWindowEl.style.display = "none";
+        if (splitrZoomReadoutEl) splitrZoomReadoutEl.textContent = "1x";
+        return;
+      }
+      var v = getSplitrView();
+      var span = Math.max(1e-6, v.end - v.start);
+      splitrOverviewWindowEl.style.display = "";
+      splitrOverviewWindowEl.style.left = ((v.start / dur) * 100).toFixed(4) + "%";
+      splitrOverviewWindowEl.style.width = ((span / dur) * 100).toFixed(4) + "%";
+      if (splitrZoomReadoutEl) {
+        var z = dur / span;
+        splitrZoomReadoutEl.textContent = (z >= 10 ? Math.round(z) : z.toFixed(1)) + "x";
+      }
+    }
+
+    function renderOverviewPlayhead(time) {
+      if (!splitrOverviewPlayheadEl) return;
+      var dur = splitrDurationSeconds || 0;
+      if (!dur) { splitrOverviewPlayheadEl.style.display = "none"; return; }
+      splitrOverviewPlayheadEl.style.display = "";
+      var t = Math.max(0, Math.min(dur, Number(time) || 0));
+      splitrOverviewPlayheadEl.style.left = ((t / dur) * 100).toFixed(4) + "%";
+    }
+
+    function renderOverviewMarkers() {
+      if (!splitrOverviewMarkersEl) return;
+      splitrOverviewMarkersEl.innerHTML = "";
+      var dur = splitrDurationSeconds || 0;
+      if (!dur || !splitrOverviewReady) return;
+      sanitizeMarkers(splitrMarkers, dur).forEach(function (time) {
+        if (time <= 0 || time >= dur) return;
+        var el = document.createElement("div");
+        el.className = "splitr-overview-marker";
+        el.style.left = ((time / dur) * 100).toFixed(4) + "%";
+        splitrOverviewMarkersEl.appendChild(el);
+      });
+    }
+
+    function computeOverviewPeaks(buffer, buckets) {
+      var peaks = new Float32Array(buckets);
+      var len = buffer.length;
+      for (var ch = 0; ch < buffer.numberOfChannels; ch++) {
+        var data = buffer.getChannelData(ch);
+        for (var b = 0; b < buckets; b++) {
+          var from = Math.floor((b * len) / buckets);
+          var to = Math.max(from + 1, Math.floor(((b + 1) * len) / buckets));
+          var max = peaks[b];
+          for (var i = from; i < to; i++) {
+            var v = data[i];
+            if (v < 0) v = -v;
+            if (v > max) max = v;
+          }
+          peaks[b] = max;
+        }
+      }
+      return peaks;
+    }
+
+    function drawSplitrOverview() {
+      if (!splitrOverviewCanvas || !splitrOverviewEl) return;
+      var dpr = window.devicePixelRatio || 1;
+      var w = Math.max(1, Math.round(splitrOverviewEl.clientWidth * dpr));
+      var h = Math.max(1, Math.round(splitrOverviewEl.clientHeight * dpr));
+      if (splitrOverviewCanvas.width !== w) splitrOverviewCanvas.width = w;
+      if (splitrOverviewCanvas.height !== h) splitrOverviewCanvas.height = h;
+      var ctx = splitrOverviewCanvas.getContext("2d");
+      ctx.clearRect(0, 0, w, h);
+      var peaks = splitrOverviewPeaks;
+      if (!peaks || !peaks.length) return;
+      ctx.fillStyle = folysplitrThemeColor("--dron-wave-color", "#353531");
+      var mid = h / 2;
+      var n = peaks.length;
+      for (var x = 0; x < w; x++) {
+        var from = Math.floor((x * n) / w);
+        var to = Math.max(from + 1, Math.floor(((x + 1) * n) / w));
+        var peak = 0;
+        for (var i = from; i < to && i < n; i++) if (peaks[i] > peak) peak = peaks[i];
+        var half = Math.max(1, Math.min(1, peak) * mid);
+        ctx.fillRect(x, mid - half, 1, half * 2);
+      }
+    }
+
+    function buildSplitrOverview() {
+      splitrOverviewPeaks = null;
+      splitrViewPending = null;
+      try {
+        var decoded = splitrWaveSurfer && splitrWaveSurfer.getDecodedData();
+        if (decoded) splitrOverviewPeaks = computeOverviewPeaks(decoded, 2000);
+      } catch (e) { }
+      splitrOverviewReady = !!splitrOverviewPeaks;
+      drawSplitrOverview();
+      renderOverviewPlayhead(0);
+      updateOverviewWindow();
+    }
+
+    function bindSplitrZoomControls() {
+      if (!splitrOverviewEl) return;
+      var DRAG_THRESHOLD_PX = 4;
+      var ZOOM_DRAG_RATE = 0.012; // span multiplier exponent per vertical pixel
+      var drag = null;
+
+      function timeAtPointer(e) {
+        var rect = splitrOverviewEl.getBoundingClientRect();
+        var frac = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0;
+        return Math.max(0, Math.min(1, frac)) * (splitrDurationSeconds || 0);
+      }
+
+      // Drag up (dy < 0) shrinks the visible span (zoom in); drag down grows it.
+      // Always computed from the view at drag start so it is smooth and reversible.
+      function zoomFromDrag(startView, dy, anchorFrac) {
+        var span = startView.end - startView.start;
+        var frac = Math.max(0, Math.min(1, anchorFrac));
+        var newSpan = span * Math.exp(dy * ZOOM_DRAG_RATE);
+        var anchor = startView.start + frac * span;
+        var start = anchor - frac * newSpan;
+        queueSplitrView(start, start + newSpan);
+      }
+
+      function setZoomDragCursor(on, cursor) {
+        document.body.style.cursor = on ? (cursor || "ns-resize") : "";
+      }
+
+      splitrOverviewEl.addEventListener("pointerdown", function (e) {
+        if (!splitrOverviewReady || e.button !== 0) return;
+        e.preventDefault();
+        var view = getSplitrView();
+        var t = timeAtPointer(e);
+        var edge = e.target && e.target.dataset ? e.target.dataset.edge : "";
+        var onWindow = splitrOverviewWindowEl.contains(e.target);
+        var span = view.end - view.start;
+        if (edge) {
+          drag = { mode: edge, startView: view, x0: e.clientX, y0: e.clientY };
+        } else {
+          var startView = view;
+          var offset = t - view.start;
+          if (!onWindow) {
+            // Clicking outside the window recentres it there right away.
+            startView = clampSplitrView(t - span / 2, t + span / 2);
+            offset = span / 2;
+            queueSplitrView(startView.start, startView.end);
+          }
+          // Horizontal drag pans, vertical drag zooms; decided once the pointer moves.
+          drag = { mode: "pending", startView: startView, offset: offset, anchorT: t, x0: e.clientX, y0: e.clientY };
+        }
+        try { splitrOverviewEl.setPointerCapture(e.pointerId); } catch (err) { }
+      });
+
+      splitrOverviewEl.addEventListener("pointermove", function (e) {
+        if (!drag) return;
+        var sv = drag.startView;
+        if (drag.mode === "pending") {
+          var dx = e.clientX - drag.x0;
+          var dy = e.clientY - drag.y0;
+          if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+          if (Math.abs(dy) > Math.abs(dx)) {
+            drag.mode = "zoom";
+            setZoomDragCursor(true);
+          } else {
+            drag.mode = "move";
+            splitrOverviewWindowEl.classList.add("dragging");
+          }
+        }
+        var t = timeAtPointer(e);
+        var minSpan = getSplitrMinSpan();
+        if (drag.mode === "left") {
+          queueSplitrView(Math.min(t, sv.end - minSpan), sv.end);
+        } else if (drag.mode === "right") {
+          queueSplitrView(sv.start, Math.max(t, sv.start + minSpan));
+        } else if (drag.mode === "zoom") {
+          var span = Math.max(1e-6, sv.end - sv.start);
+          zoomFromDrag(sv, e.clientY - drag.y0, (drag.anchorT - sv.start) / span);
+        } else if (drag.mode === "move") {
+          var start = t - drag.offset;
+          queueSplitrView(start, start + (sv.end - sv.start));
+        }
+      });
+
+      function endDrag(e) {
+        if (!drag) return;
+        drag = null;
+        splitrOverviewWindowEl.classList.remove("dragging");
+        setZoomDragCursor(false);
+        try { splitrOverviewEl.releasePointerCapture(e.pointerId); } catch (err) { }
+      }
+      splitrOverviewEl.addEventListener("pointerup", endDrag);
+      splitrOverviewEl.addEventListener("pointercancel", endDrag);
+
+      // Double-click: jump to maximum zoom, centred on the clicked point.
+      splitrOverviewEl.addEventListener("dblclick", function (e) {
+        if (!splitrOverviewReady) return;
+        var t = timeAtPointer(e);
+        var minSpan = getSplitrMinSpan();
+        queueSplitrView(t - minSpan / 2, t + minSpan / 2);
+      });
+
+      // Main waveform: vertical drag zooms around the pointer-down point, horizontal
+      // drag pans. A plain click (no drag) still seeks / places a marker as before.
+      var mainDrag = null;
+      var suppressNextWaveClick = false;
+      var waveWrapEl = document.querySelector(".folysplitr-sample-wave-wrap");
+
+      function endMainDrag() {
+        window.removeEventListener("pointermove", onMainDragMove);
+        window.removeEventListener("pointerup", onMainDragEnd);
+        window.removeEventListener("pointercancel", onMainDragEnd);
+        setZoomDragCursor(false);
+        mainDrag = null;
+      }
+
+      function onMainDragMove(e) {
+        if (!mainDrag) return;
+        var dx = e.clientX - mainDrag.x0;
+        var dy = e.clientY - mainDrag.y0;
+        if (mainDrag.mode === "pending") {
+          if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+          if (Math.abs(dy) > Math.abs(dx)) {
+            mainDrag.mode = "zoom";
+            setZoomDragCursor(true);
+          } else {
+            mainDrag.mode = "pan";
+            setZoomDragCursor(true, "grabbing");
+          }
+        }
+        if (mainDrag.mode === "pan") {
+          // Grab-and-drag: content follows the pointer, so dragging right reveals earlier audio.
+          var sv = mainDrag.startView;
+          var span = sv.end - sv.start;
+          var shift = (dx / mainDrag.width) * span;
+          queueSplitrView(sv.start - shift, sv.end - shift);
+        } else {
+          zoomFromDrag(mainDrag.startView, dy, mainDrag.frac);
+        }
+      }
+
+      function onMainDragEnd() {
+        if (mainDrag && mainDrag.mode !== "pending") {
+          suppressNextWaveClick = true;
+          setTimeout(function () { suppressNextWaveClick = false; }, 60);
+        }
+        endMainDrag();
+      }
+
+      if (waveWrapEl) {
+        waveWrapEl.addEventListener("pointerdown", function (e) {
+          if (!splitrOverviewReady || e.button !== 0 || mainDrag) return;
+          var sc = getSplitrScrollEl();
+          var rect = (sc || waveWrapEl).getBoundingClientRect();
+          mainDrag = {
+            mode: "pending",
+            x0: e.clientX,
+            y0: e.clientY,
+            startView: currentOrPendingSplitrView(),
+            width: Math.max(1, rect.width),
+            frac: (e.clientX - rect.left) / Math.max(1, rect.width)
+          };
+          window.addEventListener("pointermove", onMainDragMove);
+          window.addEventListener("pointerup", onMainDragEnd);
+          window.addEventListener("pointercancel", onMainDragEnd);
+        });
+        // Capture phase: runs before WaveSurfer's own click handler (seek / marker).
+        waveWrapEl.addEventListener("click", function (e) {
+          if (!suppressNextWaveClick) return;
+          suppressNextWaveClick = false;
+          e.stopPropagation();
+          e.preventDefault();
+        }, true);
+      }
+
+      function wheelDelta(e) {
+        var d = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? 400 : 1);
+        return { x: e.deltaX * d, y: e.deltaY * d };
+      }
+
+      // Wheel over the main waveform: zoom around the pointer (trackpad pinch
+      // included); shift+wheel or horizontal swipe pans.
+      var waveWrap = waveWrapEl;
+      if (waveWrap) {
+        waveWrap.addEventListener("wheel", function (e) {
+          if (!splitrOverviewReady) return;
+          e.preventDefault();
+          var d = wheelDelta(e);
+          var v = currentOrPendingSplitrView();
+          var span = v.end - v.start;
+          var sc = getSplitrScrollEl();
+          var rect = (sc || waveWrap).getBoundingClientRect();
+          var width = Math.max(1, rect.width);
+          var horizontal = Math.abs(d.x) > Math.abs(d.y);
+          if (horizontal || e.shiftKey) {
+            var amount = horizontal ? d.x : d.y;
+            var shift = (amount / width) * span;
+            queueSplitrView(v.start + shift, v.end + shift);
+            return;
+          }
+          var frac = (e.clientX - rect.left) / width;
+          zoomSplitrBy(Math.exp(d.y * (e.ctrlKey ? 0.01 : 0.0015)), frac);
+        }, { passive: false });
+      }
+
+      splitrOverviewEl.addEventListener("wheel", function (e) {
+        if (!splitrOverviewReady) return;
+        e.preventDefault();
+        var d = wheelDelta(e);
+        var v = currentOrPendingSplitrView();
+        var span = v.end - v.start;
+        var horizontal = Math.abs(d.x) > Math.abs(d.y);
+        if (horizontal || e.shiftKey) {
+          var shift = ((horizontal ? d.x : d.y) / Math.max(1, splitrOverviewEl.clientWidth)) * (splitrDurationSeconds || 0);
+          queueSplitrView(v.start + shift, v.end + shift);
+          return;
+        }
+        var rect = splitrOverviewEl.getBoundingClientRect();
+        var t = ((e.clientX - rect.left) / Math.max(1, rect.width)) * (splitrDurationSeconds || 0);
+        var frac = span > 0 ? (t - v.start) / span : 0.5;
+        zoomSplitrBy(Math.exp(d.y * (e.ctrlKey ? 0.01 : 0.0015)), frac);
+      }, { passive: false });
+
+      var zoomInBtn = document.getElementById("splitr-zoom-in-btn");
+      var zoomOutBtn = document.getElementById("splitr-zoom-out-btn");
+      var zoomFitBtn = document.getElementById("splitr-zoom-fit-btn");
+      if (zoomInBtn) zoomInBtn.addEventListener("click", function () { if (splitrOverviewReady) zoomSplitrBy(0.5, 0.5); });
+      if (zoomOutBtn) zoomOutBtn.addEventListener("click", function () { if (splitrOverviewReady) zoomSplitrBy(2, 0.5); });
+      if (zoomFitBtn) zoomFitBtn.addEventListener("click", function () { if (splitrOverviewReady) queueSplitrView(0, splitrDurationSeconds); });
+
+      if (window.ResizeObserver) {
+        new ResizeObserver(function () {
+          if (splitrOverviewReady) drawSplitrOverview();
+        }).observe(splitrOverviewEl);
+      }
+    }
+    bindSplitrZoomControls();
+
     function loadSampleWaveform() {
       var item = getActiveSplitrItem();
       if (!item) return;
@@ -2775,13 +3383,25 @@
         try { splitrWaveSurfer.destroy(); } catch (e) { }
         splitrWaveSurfer = null;
       }
+      splitrOverviewReady = false;
+      splitrViewPending = null;
+      updateOverviewWindow();
+      renderOverviewPlayhead(0);
+      // Recordings are 48 kHz stereo 16-bit WAV (~192 KB/s). Decode at a higher
+      // rate than WaveSurfer's 8 kHz default so zoomed-in views stay detailed,
+      // stepping down for long files to keep decoded memory bounded.
+      var estSeconds = (Number(item.size) || 0) / 192000;
+      var decodeRate = estSeconds <= 120 ? 44100 : (estSeconds <= 600 ? 22050 : 8000);
+      splitrOverviewReady = false;
       splitrWaveSurfer = WaveSurfer.create({
         container: "#splitr-waveform",
         waveColor: folysplitrThemeColor("--dron-wave-color", "#353531"),
         progressColor: folysplitrThemeColor("--theme-c", "#ec4e20"),
         cursorColor: folysplitrThemeColor("--primary", "#ff9505"),
         height: 92,
-        backend: "MediaElement"
+        backend: "MediaElement",
+        sampleRate: decodeRate,
+        hideScrollbar: true
       });
       splitrWaveSurfer.load(item.url);
       splitrWaveSurfer.on("ready", function () {
@@ -2789,11 +3409,25 @@
         syncWaveformDuration(splitrDurationSeconds);
         splitrMarkers = defaultMarkersFromDuration(splitrDurationSeconds);
         splitrMarkerHistory = [];
+        buildSplitrOverview();
         renderSplitOverlay();
         updateSplitActionButtonState();
       });
+      splitrWaveSurfer.on("scroll", function () {
+        onSplitrViewChanged();
+      });
+      splitrWaveSurfer.on("zoom", function () {
+        onSplitrViewChanged();
+      });
+      splitrWaveSurfer.on("redraw", function () {
+        if (splitrOverviewReady) onSplitrViewChanged();
+      });
+      splitrWaveSurfer.on("timeupdate", function (t) {
+        renderOverviewPlayhead(t);
+      });
       splitrWaveSurfer.on("seeking", function (currentTime) {
         splitrSelectedSeconds = currentTime || 0;
+        renderOverviewPlayhead(splitrSelectedSeconds);
         renderSplitrActions();
         renderSplitOverlay();
         updateSplitActionButtonState();
@@ -2977,6 +3611,72 @@
         setStatus(e.message || "Undo failed.", true);
       }
     });
+    var FOLYSPLITR_IMPORT_EXT_RE = /\.(wav|mp3|m4a|aac|flac|ogg|webm)$/i;
+
+    // Copies the chosen audio files into recordings/ via the upload endpoint,
+    // which converts to WAV and names them <timestamp>_<original-name>.wav,
+    // matching freshly recorded takes.
+    async function importAudioFiles(files) {
+      var valid = files.filter(function (f) { return FOLYSPLITR_IMPORT_EXT_RE.test(f.name || ""); });
+      var skipped = files.length - valid.length;
+      if (!valid.length) {
+        setStatus("No supported audio files selected (wav, mp3, m4a, aac, flac, ogg, webm).", true);
+        return;
+      }
+      if (isPlaybackActive) stopPlayback();
+      importBtn.disabled = true;
+      var imported = 0;
+      var failures = [];
+      beginSplitrBusy("Importing");
+      try {
+        // Upload last-to-first so the first selected file is the newest and
+        // lands at the top of the (newest-first) recordings queue.
+        for (var i = valid.length - 1; i >= 0; i--) {
+          var file = valid[i];
+          updateSplitrBusyOverlay("Importing " + (valid.length - i) + " of " + valid.length);
+          var formData = new FormData();
+          formData.append("source", "import");
+          formData.append("file", file, file.name);
+          try {
+            var res = await fetch("/api/folysplitr/recordings", { method: "POST", body: formData });
+            var payload = await res.json();
+            if (!res.ok || !payload.ok) throw new Error(payload.error || "Import failed");
+            imported += 1;
+          } catch (err) {
+            failures.push(file.name + ": " + (err.message || "failed"));
+          }
+        }
+        if (imported) {
+          await refreshRecordingsList();
+          splitrIndex = 0;
+          renderSplitrCurrent();
+        }
+      } catch (err) {
+        failures.push(err.message || "Import failed");
+      } finally {
+        endSplitrBusy();
+        importBtn.disabled = isRecordingActive();
+      }
+      var summary = "Imported " + imported + " file" + (imported === 1 ? "" : "s") + ".";
+      if (skipped) summary += " Skipped " + skipped + " unsupported.";
+      if (failures.length) {
+        setStatus(summary + " Failed: " + failures.join("; "), true);
+      } else {
+        setStatus(summary);
+      }
+    }
+
+    importBtn.addEventListener("click", function () {
+      if (isRecordingActive() || splitrBusy) return;
+      importFileInput.value = "";
+      importFileInput.click();
+    });
+    importFileInput.addEventListener("change", function () {
+      var files = Array.prototype.slice.call(importFileInput.files || []);
+      importFileInput.value = "";
+      if (files.length) importAudioFiles(files);
+    });
+
     duplicateBtn.addEventListener("click", async function () {
       try {
         await splitrDuplicate();

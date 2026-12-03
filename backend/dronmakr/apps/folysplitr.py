@@ -383,6 +383,15 @@ def register_folysplitr(app):
 
         original_name = secure_filename(incoming.filename or "").strip()
         content_type = (incoming.content_type or "").strip().lower()
+        is_import = (request.form.get("source") or "").strip().lower() == "import"
+        if is_import and Path(original_name).suffix.lower() not in _ALLOWED_EXTENSIONS:
+            supported = ", ".join(sorted(_ALLOWED_EXTENSIONS))
+            return jsonify(
+                {
+                    "ok": False,
+                    "error": f"Unsupported audio format ({original_name or 'unnamed'}). Supported: {supported}",
+                }
+            ), 400
         extension = _guess_extension(original_name, content_type)
 
         stem = Path(original_name).stem if original_name else "recording"
@@ -390,6 +399,11 @@ def register_folysplitr(app):
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         saved_name = f"{timestamp}_{stem}.wav"
         save_path = RECORDINGS_DIR / saved_name
+        counter = 2
+        while save_path.exists():
+            saved_name = f"{timestamp}_{stem}-{counter}.wav"
+            save_path = RECORDINGS_DIR / saved_name
+            counter += 1
 
         with tempfile.TemporaryDirectory(prefix="folysplitr_") as temp_dir:
             temp_input = Path(temp_dir) / f"incoming{extension}"
