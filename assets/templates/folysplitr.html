@@ -1457,6 +1457,7 @@
     var splitrTempoInput = document.getElementById("splitr-tempo-input");
 
     var monitorStream = null;
+    var inputChannelCount = 0;
     var audioContext = null;
     var analyser = null;
     var meterData = null;
@@ -2597,16 +2598,40 @@
       meterAnimId = requestAnimationFrame(meterLoop);
     }
 
+    // Field-recording capture: request stereo and disable voice-call processing
+    // (echo cancellation forces mono in Chromium/WebKit; NS/AGC alter the signal).
+    function folysplitrAudioConstraints(deviceId) {
+      var audio = {
+        channelCount: { ideal: 2 },
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false
+      };
+      if (deviceId) audio.deviceId = { exact: deviceId };
+      return audio;
+    }
+
+    function readStreamChannelCount(stream) {
+      var track = stream && stream.getAudioTracks ? stream.getAudioTracks()[0] : null;
+      if (!track || !track.getSettings) return 0;
+      var count = Number(track.getSettings().channelCount);
+      return Number.isFinite(count) && count > 0 ? count : 0;
+    }
+
+    function inputChannelStatusSuffix() {
+      return inputChannelCount === 1 ? " (mono input \u2014 device delivered 1 channel)" : "";
+    }
+
     async function startMonitorForDevice(deviceId) {
       stopMeter();
       stopCurrentStream();
-      var constraints = { audio: deviceId ? { deviceId: { exact: deviceId } } : true };
       try {
-        monitorStream = await navigator.mediaDevices.getUserMedia(constraints);
+        monitorStream = await navigator.mediaDevices.getUserMedia({ audio: folysplitrAudioConstraints(deviceId) });
       } catch (err) {
         if (!deviceId) throw err;
-        monitorStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        monitorStream = await navigator.mediaDevices.getUserMedia({ audio: folysplitrAudioConstraints("") });
       }
+      inputChannelCount = readStreamChannelCount(monitorStream);
 
       audioContext = new (window.AudioContext || window.webkitAudioContext)();
       var source = audioContext.createMediaStreamSource(monitorStream);
@@ -2867,7 +2892,7 @@
         stopRecording();
       }, MAX_RECORDING_MS);
       setRecordingUi(true);
-      setStatus("Recording...");
+      setStatus("Recording..." + inputChannelStatusSuffix());
     }
 
     function stopRecording() {
@@ -3599,7 +3624,7 @@
       try {
         await startMonitorForDevice(deviceSelect.value);
         saveInputDeviceId(deviceSelect.value);
-        setStatus("Input device switched.");
+        setStatus("Input device switched." + inputChannelStatusSuffix());
       } catch (err) {
         setStatus("Failed to switch input device: " + err.message, true);
       }
@@ -3742,7 +3767,7 @@
       } else {
         try {
           await initInputDeviceMonitor();
-          setStatus("Microphone ready.");
+          setStatus("Microphone ready." + inputChannelStatusSuffix());
         } catch (err) {
           setStatus("Tap record to enable microphone.");
         }
