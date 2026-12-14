@@ -322,6 +322,34 @@ def _guess_extension(filename: str, content_type: str) -> str:
     return ".webm"
 
 
+# One 16-bit LSB: anything at or below this is digital silence (allows for dither).
+_SILENT_CHANNEL_PEAK = 1.0 / 32768.0
+
+
+def _fill_silent_channel(wav_path: Path) -> bool:
+    """Copy the live channel over a silent one in a 2-channel WAV.
+
+    Some browsers (iOS Safari) honour a stereo capture request with a mono mic by
+    filling only the first channel, leaving the other at digital silence. That plays
+    back hard-panned left, so treat it as mono and duplicate it. Returns True if the
+    file was rewritten.
+    """
+    try:
+        audio, sr = sf.read(str(wav_path), always_2d=True, dtype="float32")
+    except Exception:
+        return False
+    if audio.shape[1] != 2 or audio.shape[0] == 0:
+        return False
+    peaks = np.max(np.abs(audio), axis=0)
+    silent = peaks <= _SILENT_CHANNEL_PEAK
+    if silent.all() or not silent.any():
+        return False
+    live = audio[:, 0] if not silent[0] else audio[:, 1]
+    info = sf.info(str(wav_path))
+    sf.write(str(wav_path), np.column_stack([live, live]), sr, subtype=info.subtype)
+    return True
+
+
 def _convert_to_wav(source_path: Path, target_path: Path) -> tuple[bool, str]:
     """Convert any supported input audio to WAV using ffmpeg."""
     ffmpeg_exe = resolve_ffmpeg_executable()
@@ -411,6 +439,8 @@ def register_folysplitr(app):
             ok, error_message = _convert_to_wav(temp_input, save_path)
             if not ok:
                 return jsonify({"ok": False, "error": error_message}), 500
+            if not is_import:
+                _fill_silent_channel(save_path)
 
         return jsonify(
             {
