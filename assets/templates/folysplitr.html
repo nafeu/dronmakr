@@ -1458,6 +1458,7 @@
 
     var monitorStream = null;
     var inputChannelCount = 0;
+    var micInitPromise = null;
     var audioContext = null;
     var analyser = null;
     var meterData = null;
@@ -2503,7 +2504,7 @@
 
     function folysplitrMicBlockedReason() {
       if (!window.isSecureContext) {
-        return "Microphone needs HTTPS. Run npm run dev:sandbox-tls, open the https:// URL from dev server log, accept the cert warning, then tap record.";
+        return "Microphone needs a secure context. Open dronmakr over HTTPS or on localhost, then tap record.";
       }
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         return "This browser does not expose microphone APIs.";
@@ -2512,6 +2513,7 @@
     }
 
     async function ensureInputDeviceMonitor() {
+      if (micInitPromise) await micInitPromise;
       if (monitorStream) return true;
       var blocked = folysplitrMicBlockedReason();
       if (blocked) {
@@ -3761,16 +3763,16 @@
       if (window.dronmakrUi && typeof window.dronmakrUi.refreshSelects === "function") {
         window.dronmakrUi.refreshSelects(document.getElementById("splitr-knobs-row"));
       }
+      // Don't block recordings/config on the mic: on a new origin getUserMedia waits for
+      // the permission prompt, which would leave the page empty until it is answered.
       var micBlocked = folysplitrMicBlockedReason();
       if (micBlocked) {
         setStatus(micBlocked, true);
       } else {
-        try {
-          await initInputDeviceMonitor();
-          setStatus("Microphone ready." + inputChannelStatusSuffix());
-        } catch (err) {
-          setStatus("Tap record to enable microphone.");
-        }
+        micInitPromise = initInputDeviceMonitor()
+          .then(function () { setStatus("Microphone ready." + inputChannelStatusSuffix()); })
+          .catch(function () { setStatus("Tap record to enable microphone."); })
+          .then(function () { micInitPromise = null; });
       }
       await loadSplitrConfig();
       await loadLatestRecording();

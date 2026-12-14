@@ -119,6 +119,21 @@ python backend/backend_server.py --port 3766
 
 Then open `http://127.0.0.1:3766` in a browser.
 
+**Run as a standalone web server** (no desktop window; serves the built pages, rebuilt on each start):
+
+```sh
+npm run serve                                # http://127.0.0.1:3766
+DRONMAKR_SERVE_PORT=8080 npm run serve       # different port
+DRONMAKR_SERVE_HOST=0.0.0.0 npm run serve    # reachable from other devices on your network
+```
+
+This is handy for using dronmakr from another device, such as recording into folysplitr from a phone or headset, or generating samples from a tablet. A few things to know:
+
+- **No login:** dronmakr has no authentication. Anyone who can reach the port can read and write your files root, so keep it on `127.0.0.1` or a trusted network, or put an authenticating proxy in front of it.
+- **Microphone needs HTTPS:** browsers only allow mic access on `localhost` or over HTTPS. To record from another device, put an HTTPS reverse proxy (e.g. Caddy, nginx, or a tunnel) in front of the server; it serves plain HTTP. Socket.IO uses WebSockets, so the proxy must pass connection upgrades through.
+- **Desktop-only buttons:** native dialogs (such as choosing a folder) open on the machine running the server, not in the remote browser.
+- **Port and files:** the desktop app and `npm run dev` also use port 3766, so pick another port if you run them side by side. They read the same settings and files root, so avoid working in both at once.
+
 Optional: copy `.env-sample` to `.env` to migrate legacy env vars into `config/settings.json` on first run.
 
 **Release build (maintainers):**
