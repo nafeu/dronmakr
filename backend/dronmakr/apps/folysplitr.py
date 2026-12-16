@@ -622,6 +622,22 @@ def register_folysplitr(app):
             return jsonify({"ok": False, "error": f"Could not reveal file: {exc}"}), 500
         return jsonify({"ok": True})
 
+    @app.route("/api/folysplitr/prepare-drag-copy", methods=["POST"])
+    def api_folysplitr_prepare_drag_copy():
+        """Copy the active sample into saved/ so a DAW drag references a stable file."""
+        params = request.get_json(silent=True) or {}
+        source = _resolve_audio_path(params.get("path", ""))
+        if source is None or not source.exists() or not source.is_file():
+            return jsonify({"error": "File does not exist"}), 404
+        from dronmakr.core.utils import allocate_dragged_saved_filename
+
+        saved_dir = _require_root_dir() / "saved"
+        saved_dir.mkdir(parents=True, exist_ok=True)
+        dest_name = allocate_dragged_saved_filename(source.name, str(saved_dir))
+        dest_path = saved_dir / dest_name
+        shutil.copy2(source, dest_path)
+        return jsonify({"success": True, "absPath": str(dest_path.resolve()), "name": dest_name})
+
     @app.route("/api/folysplitr/split", methods=["POST"])
     def api_folysplitr_split():
         ensure_recordings_dir()

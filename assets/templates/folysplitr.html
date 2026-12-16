@@ -1140,6 +1140,64 @@
       white-space: nowrap;
     }
 
+    .splitr-zoom-selection {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: color-mix(in srgb, var(--primary) 16%, transparent);
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .splitr-zoom-selection::before,
+    .splitr-zoom-selection::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: var(--primary);
+    }
+
+    .splitr-zoom-selection::before { left: 0; }
+    .splitr-zoom-selection::after { right: 0; }
+
+    .folysplitr-sample-wave-wrap {
+      cursor: crosshair;
+    }
+
+    .drag-out-btn {
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .drag-out-btn.dragging {
+      cursor: grabbing;
+    }
+
+    body.folysplitr-drag-prep-active,
+    body.folysplitr-drag-prep-active * {
+      cursor: progress !important;
+    }
+
+    .folysplitr-drag-prep-indicator {
+      position: fixed;
+      z-index: 10000;
+      width: 36px;
+      height: 36px;
+      margin-left: -18px;
+      margin-top: -18px;
+      border-radius: 8px;
+      background: var(--secondary);
+      border: 1px solid var(--dron-border);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      color: var(--primary);
+    }
+
     .splitr-overlay-marker {
       position: absolute;
       top: 0;
@@ -1215,6 +1273,9 @@
                 class="fa-solid fa-copy"></i></button>
             <button id="import-btn" class="icon-btn" type="button" title="Import audio files into recordings"><i
                 class="fa-solid fa-file-import"></i></button>
+            <button id="drag-out-btn" class="icon-btn drag-out-btn" type="button"
+              title="Drag: click and drag this icon into your DAW to copy the current sample"><i
+                class="fa-solid fa-wave-square"></i></button>
             <input type="file" id="import-file-input" multiple hidden
               accept=".wav,.mp3,.m4a,.aac,.flac,.ogg,.webm,audio/*">
           </div>
@@ -1275,7 +1336,7 @@
 
     <div class="generatr-sweep-effect folysplitr-split-card folysplitr-workflow-card">
       <div class="generatr-sweep-effect-head">
-        <span class="generatr-sweep-effect-title">Split sample</span>
+        <span class="generatr-sweep-effect-title">Slice sample</span>
       </div>
       <div class="generatr-sweep-effect-body">
         <div id="splitr-select-tools" class="splitr-select-tools"></div>
@@ -1436,6 +1497,7 @@
     var undoBtn = document.getElementById("undo-btn");
     var duplicateBtn = document.getElementById("duplicate-btn");
     var importBtn = document.getElementById("import-btn");
+    var dragOutBtn = document.getElementById("drag-out-btn");
     var importFileInput = document.getElementById("import-file-input");
     var folysplitrEmptyTrashBtn = document.getElementById("folysplitr-empty-trash-btn");
     var folysplitrUnarchiveBtn = document.getElementById("folysplitr-unarchive-btn");
@@ -1960,7 +2022,26 @@
       return !canSplitAtPlayheadFallback();
     }
 
+    // "Start At" / "End At" trim buttons live in the Slice card; their labels
+    // track the playhead, so refresh them whenever the selection moves.
+    var TRIM_START_ICON = '<i class="fa-solid fa-hourglass-start"></i>';
+    var TRIM_END_ICON = '<i class="fa-solid fa-hourglass-end"></i>';
+    function updateTrimButtonLabels() {
+      var t = formatTime(splitrSelectedSeconds);
+      var startBtn = document.getElementById("trim-start-action-btn");
+      var endBtn = document.getElementById("trim-end-action-btn");
+      if (startBtn) {
+        startBtn.innerHTML = TRIM_START_ICON + " Start At " + t;
+        startBtn.title = "Trim everything before " + t;
+      }
+      if (endBtn) {
+        endBtn.innerHTML = TRIM_END_ICON + " End At " + t;
+        endBtn.title = "Trim everything after " + t;
+      }
+    }
+
     function updateSplitActionButtonState() {
+      updateTrimButtonLabels();
       var splitBtn = document.getElementById("split-action-btn");
       if (!splitBtn) return;
       splitBtn.disabled = shouldDisableSplitAction();
@@ -1969,6 +2050,38 @@
       } else {
         splitBtn.title = "Split";
       }
+      var viewCut = recordingsList.length ? getCurrentViewSplitMarkers() : null;
+      var viewBtn = document.getElementById("split-view-action-btn");
+      if (viewBtn) {
+        viewBtn.disabled = !viewCut;
+        viewBtn.title = viewBtn.disabled
+          ? "Zoom in to a section first (the view must not cover the whole sample)"
+          : "Split View: cut the visible section out as its own sample";
+      }
+      var viewDelBtn = document.getElementById("split-view-delete-prev-action-btn");
+      if (viewDelBtn) {
+        viewDelBtn.disabled = !viewCut || viewCut.viewIndex < 1;
+        viewDelBtn.title = viewDelBtn.disabled
+          ? "Zoom in to a section that does not start at the beginning of the sample"
+          : "Split View & Delete Prev: cut the visible section out and move the audio before it to trash";
+      }
+    }
+
+    // Split boundaries for "Split Current View": the file edges plus the visible
+    // range's start/end (edges closer than the minimum segment length are dropped).
+    var SPLIT_MIN_SEGMENT_SECONDS = 0.01;
+    function getCurrentViewSplitMarkers() {
+      var dur = splitrDurationSeconds || 0;
+      if (!dur || !splitrOverviewReady) return null;
+      var v = getSplitrView();
+      var markers = [0];
+      var startCut = v.start >= SPLIT_MIN_SEGMENT_SECONDS;
+      var endCut = dur - v.end >= SPLIT_MIN_SEGMENT_SECONDS;
+      if (!startCut && !endCut) return null;
+      if (startCut) markers.push(v.start);
+      if (endCut) markers.push(v.end);
+      markers.push(dur);
+      return { markers: markers, viewIndex: startCut ? 1 : 0 };
     }
 
     function pushMarkerHistory() {
@@ -2012,14 +2125,16 @@
       return ((a && a.filename) || "").localeCompare((b && b.filename) || "");
     }
 
-    async function splitUsingMarkers() {
+    async function splitUsingMarkers(override) {
       var item = getActiveSplitrItem();
       if (!item) throw new Error("No active sample");
       var originalPath = item.path;
       var originalIdx = splitrIndex;
       var markers = sanitizeMarkers(splitrMarkers, splitrDurationSeconds);
       var internalMarkers = getInternalMarkers();
-      if (!internalMarkers.length) {
+      if (override) {
+        markers = override.markers.slice();
+      } else if (!internalMarkers.length) {
         if (!canSplitAtPlayheadFallback()) {
           throw new Error("Move playhead away from start/end or place a marker.");
         }
@@ -2038,6 +2153,24 @@
 
       var createdFiles = Array.isArray(payload.files) ? payload.files.slice() : [];
       createdFiles.sort(compareSplitRecordingEntries);
+      var discarded = false;
+      if (override && override.discardIndex != null && createdFiles[override.discardIndex]) {
+        var discardRes = await fetch("/api/folysplitr/organize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: createdFiles[override.discardIndex].path, destination: "trash" })
+        });
+        var discardPayload = await discardRes.json().catch(function () { return {}; });
+        if (!discardRes.ok || !discardPayload.ok) {
+          setStatus("Split done, but could not move the previous slice to trash: " + (discardPayload.error || "unknown error"), true);
+        } else {
+          discarded = true;
+          createdFiles.splice(override.discardIndex, 1);
+          if (override.activeIndex != null && override.activeIndex > override.discardIndex) {
+            override = Object.assign({}, override, { activeIndex: override.activeIndex - 1 });
+          }
+        }
+      }
       var removeIdx = recordingsList.findIndex(function (r) { return r.path === (payload.originalPath || originalPath); });
       if (removeIdx < 0) removeIdx = originalIdx;
       if (removeIdx < 0) removeIdx = 0;
@@ -2046,12 +2179,17 @@
         Array.prototype.splice.apply(recordingsList, [removeIdx, 0].concat(createdFiles));
       }
       var activePath = payload.activeFile && payload.activeFile.path;
+      if (override && override.activeIndex != null && createdFiles[override.activeIndex]) {
+        activePath = createdFiles[override.activeIndex].path;
+      }
       if (activePath) {
         splitrIndex = recordingsList.findIndex(function (r) { return r.path === activePath; });
       }
       if (splitrIndex < 0) splitrIndex = removeIdx;
       if (splitrIndex >= recordingsList.length) splitrIndex = Math.max(0, recordingsList.length - 1);
       renderSplitrCurrent();
+      if (discarded) await refreshFolderCounts();
+      return { discarded: discarded };
     }
 
     async function autodetectMarkers() {
@@ -2166,6 +2304,52 @@
       });
       splitBtn.id = "split-action-btn";
       splitBtn.disabled = shouldDisableSplitAction() || !recordingsList.length;
+      function splitView(deletePrev) {
+        return async function () {
+          var cut = getCurrentViewSplitMarkers();
+          if (!cut) {
+            setStatus("Zoom in to a section first, the current view covers the whole sample.", true);
+            return;
+          }
+          if (deletePrev && cut.viewIndex < 1) {
+            setStatus("The view starts at the beginning of the sample, there is nothing before it to delete.", true);
+            return;
+          }
+          try {
+            var result = await splitUsingMarkers({
+              markers: cut.markers,
+              activeIndex: cut.viewIndex,
+              discardIndex: deletePrev ? 0 : null
+            });
+            if (!deletePrev) setStatus("Split view. Loaded the zoomed-in slice.");
+            else if (result && result.discarded) setStatus("Split view and moved the previous slice to trash.");
+          } catch (e) {
+            setStatus(e.message || "Split failed.", true);
+          }
+        };
+      }
+      var splitViewBtn = addBtn('<i class="fa-solid fa-crop-simple"></i>', "Split View", splitView(false));
+      splitViewBtn.id = "split-view-action-btn";
+      var splitViewDelBtn = addBtn('<i class="fa-solid fa-crop-simple"></i>', "Split View & Delete Prev", splitView(true));
+      splitViewDelBtn.id = "split-view-delete-prev-action-btn";
+      var trimStartBtn = addBtn(TRIM_START_ICON, "Start At", async function () {
+        try {
+          await splitrProcess("trim_sample_start", { seconds: splitrSelectedSeconds });
+          setStatus("Trimmed start.");
+        } catch (e) {
+          setStatus(e.message || "Trim failed.", true);
+        }
+      });
+      trimStartBtn.id = "trim-start-action-btn";
+      var trimEndBtn = addBtn(TRIM_END_ICON, "End At", async function () {
+        try {
+          await splitrProcess("trim_sample_end", { seconds: splitrSelectedSeconds });
+          setStatus("Trimmed end.");
+        } catch (e) {
+          setStatus(e.message || "Trim failed.", true);
+        }
+      });
+      trimEndBtn.id = "trim-end-action-btn";
       renderSplitOverlay();
       updateSplitActionButtonState();
     }
@@ -2447,22 +2631,6 @@
           setStatus("Applied normalize.");
         } catch (e) {
           setStatus(e.message || "Normalize failed.", true);
-        }
-      });
-      addRightButton("Start At " + formatTime(splitrSelectedSeconds), async function () {
-        try {
-          await splitrProcess("trim_sample_start", { seconds: splitrSelectedSeconds });
-          setStatus("Trimmed start.");
-        } catch (e) {
-          setStatus(e.message || "Trim failed.", true);
-        }
-      });
-      addRightButton("End At " + formatTime(splitrSelectedSeconds), async function () {
-        try {
-          await splitrProcess("trim_sample_end", { seconds: splitrSelectedSeconds });
-          setStatus("Trimmed end.");
-        } catch (e) {
-          setStatus(e.message || "Trim failed.", true);
         }
       });
 
@@ -3065,6 +3233,18 @@
     function onSplitrViewChanged() {
       updateOverviewWindow();
       renderSplitOverlay();
+      updateSplitActionButtonState();
+    }
+
+    // Moves the playhead (keeps playing if already playing) and selection to `time`.
+    function seekSplitrTo(time) {
+      if (!splitrWaveSurfer) return;
+      var t = Math.max(0, Math.min(splitrDurationSeconds || 0, Number(time) || 0));
+      try { splitrWaveSurfer.setTime(t); } catch (e) { }
+      splitrSelectedSeconds = t;
+      renderOverviewPlayhead(t);
+      renderSplitrActions();
+      updateSplitActionButtonState();
     }
 
     function updateOverviewWindow() {
@@ -3266,69 +3446,114 @@
         queueSplitrView(t - minSpan / 2, t + minSpan / 2);
       });
 
-      // Main waveform: vertical drag zooms around the pointer-down point, horizontal
-      // drag pans. A plain click (no drag) still seeks / places a marker as before.
+      // Main waveform: click-and-drag sweeps a start/end range, and releasing
+      // zooms the view to exactly that range (DAW-style zoom selection).
+      // A plain click (no drag) still seeks / places a marker as before.
+      // Escape cancels an in-progress selection.
       var mainDrag = null;
       var suppressNextWaveClick = false;
       var waveWrapEl = document.querySelector(".folysplitr-sample-wave-wrap");
 
+      function mainDragTimeAt(clientX) {
+        var frac = (clientX - mainDrag.left) / mainDrag.width;
+        frac = Math.max(0, Math.min(1, frac));
+        var sv = mainDrag.startView;
+        return sv.start + frac * (sv.end - sv.start);
+      }
+
+      function renderMainDragSelection(clientX) {
+        if (!mainDrag.selEl) {
+          mainDrag.selEl = document.createElement("div");
+          mainDrag.selEl.className = "splitr-zoom-selection";
+          waveWrapEl.appendChild(mainDrag.selEl);
+        }
+        var x0 = Math.max(0, Math.min(mainDrag.width, mainDrag.x0 - mainDrag.left));
+        var x1 = Math.max(0, Math.min(mainDrag.width, clientX - mainDrag.left));
+        var offset = mainDrag.left - mainDrag.wrapLeft;
+        mainDrag.selEl.style.left = (offset + Math.min(x0, x1)) + "px";
+        mainDrag.selEl.style.width = Math.max(1, Math.abs(x1 - x0)) + "px";
+      }
+
       function endMainDrag() {
         window.removeEventListener("pointermove", onMainDragMove);
         window.removeEventListener("pointerup", onMainDragEnd);
-        window.removeEventListener("pointercancel", onMainDragEnd);
-        setZoomDragCursor(false);
+        window.removeEventListener("pointercancel", onMainDragCancel);
+        window.removeEventListener("keydown", onMainDragKey, true);
+        if (mainDrag && mainDrag.selEl && mainDrag.selEl.parentNode) {
+          mainDrag.selEl.parentNode.removeChild(mainDrag.selEl);
+        }
         mainDrag = null;
+      }
+
+      function suppressWaveClickBriefly() {
+        suppressNextWaveClick = true;
+        setTimeout(function () { suppressNextWaveClick = false; }, 60);
       }
 
       function onMainDragMove(e) {
         if (!mainDrag) return;
-        var dx = e.clientX - mainDrag.x0;
-        var dy = e.clientY - mainDrag.y0;
         if (mainDrag.mode === "pending") {
-          if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
-          if (Math.abs(dy) > Math.abs(dx)) {
-            mainDrag.mode = "zoom";
-            setZoomDragCursor(true);
-          } else {
-            mainDrag.mode = "pan";
-            setZoomDragCursor(true, "grabbing");
-          }
+          if (Math.abs(e.clientX - mainDrag.x0) < DRAG_THRESHOLD_PX) return;
+          mainDrag.mode = "select";
         }
-        if (mainDrag.mode === "pan") {
-          // Grab-and-drag: content follows the pointer, so dragging right reveals earlier audio.
-          var sv = mainDrag.startView;
-          var span = sv.end - sv.start;
-          var shift = (dx / mainDrag.width) * span;
-          queueSplitrView(sv.start - shift, sv.end - shift);
-        } else {
-          zoomFromDrag(mainDrag.startView, dy, mainDrag.frac);
-        }
+        mainDrag.lastX = e.clientX;
+        renderMainDragSelection(e.clientX);
       }
 
-      function onMainDragEnd() {
-        if (mainDrag && mainDrag.mode !== "pending") {
-          suppressNextWaveClick = true;
-          setTimeout(function () { suppressNextWaveClick = false; }, 60);
+      function onMainDragEnd(e) {
+        if (!mainDrag) return;
+        if (mainDrag.mode === "select") {
+          suppressWaveClickBriefly();
+          var a = mainDragTimeAt(mainDrag.x0);
+          var b = mainDragTimeAt(e.clientX);
+          var start = Math.min(a, b);
+          var end = Math.max(a, b);
+          var minSpan = getSplitrMinSpan();
+          if (end - start < minSpan) {
+            var mid = (start + end) / 2;
+            start = mid - minSpan / 2;
+            end = mid + minSpan / 2;
+          }
+          var target = clampSplitrView(start, end);
+          queueSplitrView(target.start, target.end);
+          seekSplitrTo(target.start);
         }
         endMainDrag();
       }
 
+      function onMainDragCancel() {
+        if (mainDrag && mainDrag.mode === "select") suppressWaveClickBriefly();
+        endMainDrag();
+      }
+
+      function onMainDragKey(e) {
+        if (e.key !== "Escape" || !mainDrag) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onMainDragCancel();
+      }
+
       if (waveWrapEl) {
+        waveWrapEl.title = "Click to seek, drag to select a range and zoom in";
         waveWrapEl.addEventListener("pointerdown", function (e) {
           if (!splitrOverviewReady || e.button !== 0 || mainDrag) return;
           var sc = getSplitrScrollEl();
           var rect = (sc || waveWrapEl).getBoundingClientRect();
+          var wrapRect = waveWrapEl.getBoundingClientRect();
           mainDrag = {
             mode: "pending",
             x0: e.clientX,
-            y0: e.clientY,
-            startView: currentOrPendingSplitrView(),
+            lastX: e.clientX,
+            left: rect.left,
+            wrapLeft: wrapRect.left,
             width: Math.max(1, rect.width),
-            frac: (e.clientX - rect.left) / Math.max(1, rect.width)
+            startView: currentOrPendingSplitrView(),
+            selEl: null
           };
           window.addEventListener("pointermove", onMainDragMove);
           window.addEventListener("pointerup", onMainDragEnd);
-          window.addEventListener("pointercancel", onMainDragEnd);
+          window.addEventListener("pointercancel", onMainDragCancel);
+          window.addEventListener("keydown", onMainDragKey, true);
         });
         // Capture phase: runs before WaveSurfer's own click handler (seek / marker).
         waveWrapEl.addEventListener("click", function (e) {
@@ -3494,6 +3719,7 @@
       var disabled = !hasSamples;
       if (undoBtn) undoBtn.disabled = disabled;
       if (duplicateBtn) duplicateBtn.disabled = disabled;
+      if (dragOutBtn) dragOutBtn.disabled = disabled;
       if (splitrTrashBtn) splitrTrashBtn.disabled = disabled;
       if (splitrArchiveBtn) splitrArchiveBtn.disabled = disabled;
       if (playBtn) playBtn.disabled = disabled;
@@ -3703,6 +3929,141 @@
       importFileInput.value = "";
       if (files.length) importAudioFiles(files);
     });
+
+    // ---- Drag icon: drag the active sample out into a DAW ---------------------
+    // Uses tauri-plugin-drag (desktop app only). The sample is first copied into
+    // saved/ so the DAW references a stable file that later folysplitr edits
+    // (trim, process, split, trash) never touch.
+    var FOLYSPLITR_DRAG_PREVIEW_ICON =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAEPElEQVR4AexUb0idVRj/Pee93uncvJumbcoq9scNc0TFch+29qFR0ZdgZARjFLH2h4VUZDIjfPPqtJbibBWURR9ylTCIDAajDwNpaiELWRvZh1YwtSU6b3Pe63vOeXrOe5lDmCsNFoUvz/Oe8/w5z/M7v3PeV+FffhYALDCwwMB/kwFmELfmP2tact/noyvv+ye/kvkx0JJXCZNsUxzsZpP85JYC4PfWFID1a7AMp6SD9dz2SO58Qag5L5xIvAhtsmHSAGQ94Y+zd8g4L5kTAG7YuFyo3we5BLDEMHAKzUHBvLrLojkBgDf4MqyNSVtART4CRb+FZURgb5Na08LNJbncnNvBzcvOcvPKrdOBG0xmAGDfV9pf8RjX5r3DdXknOZ53muvzuvlQXi83xAagkwddc3a751izzMfDmlrFwlFezExsh45BTz2BICiBnawV96wyDSDpFxUzt3Z7NvkVbLBfCmyHndoMnSoT3YRAr4WVOqKEjK+p6pfzchQJOQaAzTKJpOVw4Q7SwcOh34hLmzLuKI/K7IYSAmD/rg1RPdFFRm+CtYE1XjtMxh5g8U6D7J2ILHlFdosQgNw98KLWsJq2OvRZWu5saeTBXI1DjgXsdYj+DMOZuHC6xMWdctPqYt2Y/yS3rs1xtnKLODXeTsbkw9IkKHu7Fx/bRfHRNqr57dOIKLReChDSILwfUb3vBMLHS0AYgQ6KQvOnU09L7gawGkKsaDcQOR6CMcFmF+fG/AeR/P17zyQ/Q+JSD/trChT6uh4lY+51lFlE3qb4UJdLvqbslyyRo9gL99k5SpHRSuS7toBRY2lQdhvXryqFTtaFgDhaTwfOXQFHekNbTz2VjBeuRyr1OQLO5IC+gaZOQ5Nlylr9UIhSqGVadOZa4+lRD9cisAVhIev9iqXFH0/HoC464NC2EMnRfhi7ApCcnAc+DHMyirqh5aYEwbaoTpxjY/ONjT6n/MRW8serIjWDnUp2kCMKB8ILrh5IVa8q5Y49Ma6+vZSr5WsIghfCJoYYJlpBL3VPhsXlpafUeWkgTIjh2BG1JtpAFSdS4gFVnRlkRHrJgClgIu0djNSOpsG5BFElxX9wzcFiab0lmhrr555jY0hN9GMqtZ+ssK0Z1mTWUsPIl5I1LZHl9/SAvSvQ4jKQrXp9SpXOaDCllzxjkdUElb2DDo0flswZolSs4AMY9R3CMxYUMpK7xUYay1xiw4azdnlvjrw+Y6UYVHlyQs7ZZ9khGzWQsovLyT/l4Eg0LZkNFwe8+pFKqrv0Rdoz863Il8ty97otwKJyi2iDhfeuRcZRIFoDL+tx5Ny/OtI00j5z2XWL3hhtpqV3FtG64o1ZjcMXrkf+3ky5NNrbF9CR0ePekbFXvZbE817L5QpquRynt0Y6ZUdJl3MzlU0Muxo3y5ktFgKYLXgr/AsAFhj4/zPwV1/SnwAAAP//YsfmyQAAAAZJREFUAwDMrwRfx2Wp7AAAAABJRU5ErkJggg==";
+
+    function folysplitrCanExternalFileDrag() {
+      return !!(
+        window.__TAURI__ &&
+        window.__TAURI__.core &&
+        typeof window.__TAURI__.core.invoke === "function" &&
+        typeof window.__TAURI__.core.Channel === "function"
+      );
+    }
+
+    async function folysplitrPrepareDragCopy(item) {
+      var res = await fetch("/api/folysplitr/prepare-drag-copy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: item.path })
+      });
+      var data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || "Could not prepare drag copy.");
+      if (!data.absPath) throw new Error("Drag copy did not return a file path.");
+      return data.absPath;
+    }
+
+    function folysplitrStartExternalFileDrag(absPath) {
+      var channel = new window.__TAURI__.core.Channel();
+      return window.__TAURI__.core.invoke("plugin:drag|start_drag", {
+        item: [absPath],
+        image: FOLYSPLITR_DRAG_PREVIEW_ICON,
+        options: { mode: "copy" },
+        onEvent: channel
+      });
+    }
+
+    function bindDragOutButton() {
+      if (!dragOutBtn) return;
+      var DRAG_OUT_THRESHOLD_PX = 6;
+      var gesture = null;
+
+      dragOutBtn.addEventListener("click", function () {
+        if (!folysplitrCanExternalFileDrag()) {
+          setStatus("Dragging samples into a DAW is only available in the desktop app.", true);
+        } else {
+          setStatus("Click and drag the waveform icon into your DAW to copy the current sample.");
+        }
+      });
+
+      dragOutBtn.addEventListener("pointerdown", function (e) {
+        if (e.button !== 0 || !e.isPrimary || dragOutBtn.disabled) return;
+        e.preventDefault();
+        gesture = { pointerId: e.pointerId, x0: e.clientX, y0: e.clientY };
+        window.addEventListener("pointermove", onMove, true);
+        window.addEventListener("pointerup", onUp, true);
+        window.addEventListener("pointercancel", onUp, true);
+      });
+
+      function cleanup() {
+        window.removeEventListener("pointermove", onMove, true);
+        window.removeEventListener("pointerup", onUp, true);
+        window.removeEventListener("pointercancel", onUp, true);
+      }
+
+      function onUp(e) {
+        if (!gesture || e.pointerId !== gesture.pointerId) return;
+        if (gesture.indicator) {
+          // Released before the copy was ready: abandon the drag.
+          gesture.cancelled = true;
+          gesture.indicator.remove();
+        }
+        dragOutBtn.classList.remove("dragging");
+        gesture = null;
+        cleanup();
+      }
+
+      function onMove(e) {
+        if (!gesture || e.pointerId !== gesture.pointerId) return;
+        if (gesture.indicator) {
+          gesture.indicator.move(e.clientX, e.clientY);
+          return;
+        }
+        if (Math.hypot(e.clientX - gesture.x0, e.clientY - gesture.y0) < DRAG_OUT_THRESHOLD_PX) return;
+        var item = getActiveSplitrItem();
+        if (!item || isRecordingActive() || splitrBusy) { onUp(e); return; }
+        if (!folysplitrCanExternalFileDrag()) {
+          setStatus("Dragging samples into a DAW is only available in the desktop app.", true);
+          onUp(e);
+          return;
+        }
+        dragOutBtn.classList.add("dragging");
+        var g = gesture;
+        g.indicator = createDragPrepIndicator(e.clientX, e.clientY);
+        folysplitrPrepareDragCopy(item)
+          .then(function (absPath) {
+            if (g.cancelled) return;
+            g.indicator.remove();
+            g.indicator = null;
+            cleanup();
+            gesture = null;
+            dragOutBtn.classList.remove("dragging");
+            return folysplitrStartExternalFileDrag(absPath);
+          })
+          .catch(function (err) {
+            if (g.indicator) g.indicator.remove();
+            g.indicator = null;
+            cleanup();
+            gesture = null;
+            dragOutBtn.classList.remove("dragging");
+            setStatus((err && err.message) || "Could not drag sample.", true);
+          });
+      }
+
+      function createDragPrepIndicator(x, y) {
+        var el = document.createElement("div");
+        el.className = "folysplitr-drag-prep-indicator";
+        el.setAttribute("aria-hidden", "true");
+        el.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+        el.style.left = x + "px";
+        el.style.top = y + "px";
+        document.body.appendChild(el);
+        document.body.classList.add("folysplitr-drag-prep-active");
+        return {
+          move: function (nx, ny) { el.style.left = nx + "px"; el.style.top = ny + "px"; },
+          remove: function () {
+            if (el.parentNode) el.parentNode.removeChild(el);
+            document.body.classList.remove("folysplitr-drag-prep-active");
+          }
+        };
+      }
+    }
+    bindDragOutButton();
 
     duplicateBtn.addEventListener("click", async function () {
       try {
